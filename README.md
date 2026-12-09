@@ -1,16 +1,72 @@
-# codeagent
+# codeagent-openai
 
 A small Windows/WSL-compatible Node.js coding REPL that calls the OpenAI API directly through the OpenAI TypeScript SDK (`openai`), using the Responses API. It runs its own agent loop and does not use or download Codex or any other agent product. Node 22+ required. No Python.
+
+It is the OpenAI version of codeagent, with the same commands and features. It installs as the command `codeagent-openai`, so it can sit next to the Anthropic version, whose command is `codeagent`.
+
+## Quick start
+
+These steps install codeagent-openai, set your API key and start a long unattended research run on OpenAI's strongest model, thinking as hard as it can, with web search. The sections after this one explain each part in detail.
+
+1. Do the billing preflight in the next section first. The highest reasoning effort in yolo mode is the most expensive way to run codeagent.
+
+2. Install it once. Open PowerShell in this folder and run:
+
+   ```powershell
+   npm install
+   npm test
+   npm link
+   ```
+
+   `npm link` makes `codeagent-openai` available in every folder. Keep this folder, because the command runs from it.
+
+3. Create an API key in the project you set up for codeagent (https://platform.openai.com/api-keys) and copy it. Then run this and paste the key at the prompt. The key is not shown, and this works in PowerShell 7 and Windows PowerShell 5.1:
+
+   ```powershell
+   $key = Read-Host 'OpenAI API key' -AsSecureString
+   $env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', $key).Password
+   Remove-Variable key
+   ```
+
+   This sets the key for the current terminal only. To keep it for your Windows account so that new terminals have it, also run the line below. The key is then stored unencrypted in your user environment, every program you start can read it, and terminals and editors that are already open only see it after a restart.
+
+   ```powershell
+   [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', $env:OPENAI_API_KEY, 'User')
+   # To remove it again:
+   # [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', $null, 'User')
+   ```
+
+4. Choose the model, thinking mode, web access and budgets, go to the folder to work in, and start in yolo mode:
+
+   ```powershell
+   $env:CODEAGENT_MODEL = 'gpt-6.2-astra'      # OpenAI's flagship model
+   $env:CODEAGENT_REASONING_EFFORT = 'max'      # highest thinking mode
+   $env:CODEAGENT_WEB_DOMAINS = '*'             # web search on any site
+   $env:CODEAGENT_BUDGET_USD = '25.00'          # estimated limit for the session
+   $env:CODEAGENT_TURN_USD = '20.00'            # estimated limit for one prompt, where a yolo run stops
+   cd C:\Research\my-topic
+   codeagent-openai.cmd --yolo
+   ```
+
+   The amounts are examples: set what you are prepared to spend. `gpt-6.2-astra` is OpenAI's current flagship, which OpenAI recommends for complex reasoning and coding. It is newer than `gpt-6-astra` and costs less ($8 / $40 per million input / output tokens, against $10 / $50). `max` is the highest reasoning effort the API offers: the model thinks longer at every step, which gives the best results on hard problems and costs the most, because reasoning is billed as output. The `CODEAGENT_*` settings are shared with the Anthropic version, so if you use both, set them in each terminal as above rather than for your account.
+
+5. Answer `yes` to the billing confirmation, then give the task and say where the result should go. For example:
+
+   ```text
+   codeagent (yolo)> Research <topic>: <what you need to know>. Check each claim against at least two sources. Write the findings to report.md with the source URL for every claim, and end with the open questions.
+   ```
+
+6. Let it run. In yolo mode the model works without asking you anything, keeps its plan and notes in memory, and ends with one message that says what it did, what it assumed and what is left. Ctrl+C stops the prompt after the current step; send `continue` to carry on. Deletes the model recommends are put to you at the end of the run. Yolo mode can change files anywhere on your system, so commit or back up what you cannot lose before a run. Afterwards, `/cost` shows the estimated spend, and the usage page (https://platform.openai.com/usage) shows the actual cost.
 
 ## Billing preflight (mandatory)
 
 1. In the API billing overview (https://platform.openai.com/settings/organization/billing/overview), check the credit balance and turn off auto recharge before running. A prepaid balance is not a hard cutoff: usage can run past zero and is then deducted from the next purchase.
 2. Create a dedicated project and an API key in it. In the project's limits, set a low monthly spend limit and turn on "Enforce a hard limit", so the API refuses requests (429, `project_spend_limit_exceeded`) once it is reached. Check that the limit is enforced with a small test before relying on it. Do not put the key in source files or system.md.
-3. Begin with a small read-only request and inspect the actual cost on the usage page (https://platform.openai.com/usage) before increasing the budget. Costs are estimated locally from the token usage each response reports and the prices in `pricing.mjs`; they are not billing caps. Each model call's output limit is set so its output cannot cost more than what is left of the prompt budget, but the input of a single call can still overshoot. With web search on, one call can also run several searches ($0.01 each) and read several pages, billed as input tokens, before the budget is checked again. Other processes can spend concurrently. If a request fails in a way that may have been billed without a usage report (an error in the stream, a dropped stream, a network failure, a server error that reports no usage), the session ends. Each invocation starts a new budget; it is not a monthly ledger.
+3. Begin with a small read-only request and inspect the actual cost on the usage page (https://platform.openai.com/usage) before increasing the budget. Costs are estimated locally from the token usage each response reports and the prices in `pricing.mjs`; they are not billing caps. Each model call's output limit, reasoning included, is set so its output cannot cost more than what is left of the prompt budget, and is at most 128,000 tokens, but the input of a single call can still overshoot. With web search on, one call can also run several searches ($0.01 each) and read several pages, billed as input tokens, before the budget is checked again. Other processes can spend concurrently. If a request fails in a way that may have been billed without a usage report (an error in the stream, a dropped stream, a network failure, a server error that reports no usage), the session ends. Each invocation starts a new budget; it is not a monthly ledger.
 
 ## Install (PowerShell)
 
-Extract the archive and open PowerShell in the extracted `codeagent` directory.
+Open PowerShell in this folder.
 
 ```powershell
 npm install
@@ -18,12 +74,14 @@ npm test
 npm link
 ```
 
-`npm link` creates a global command shim; keep this source folder. If not found, ensure the npm global prefix (`npm prefix -g`) is on PATH. Use `codeagent.cmd` if PowerShell script execution policy blocks the shim. WSL requires its own installation and Linux paths.
+`npm link` creates the global command `codeagent-openai`; keep this source folder. The package is named `local-codeagent-openai`, so linking it does not replace the Anthropic version (`local-codeagent`, command `codeagent`). If the command is not found, ensure the npm global prefix (`npm prefix -g`) is on PATH. Use `codeagent-openai.cmd` if PowerShell script execution policy blocks the shim. WSL requires its own installation and Linux paths. To uninstall the command, run `npm unlink -g local-codeagent-openai`.
 
 ```powershell
 cd C:\LocalGitRepos\my-project
-# If not already set, read without echo (PowerShell 7):
-$env:OPENAI_API_KEY = Read-Host 'OpenAI API key' -MaskInput
+# If not already set, read the key without showing it:
+$key = Read-Host 'OpenAI API key' -AsSecureString
+$env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', $key).Password
+Remove-Variable key
 $env:CODEAGENT_BUDGET_USD = '1.00'
 $env:CODEAGENT_TURN_USD = '0.25'
 $env:CODEAGENT_MAX_CALLS = '80'
@@ -31,7 +89,8 @@ $env:CODEAGENT_WEB_DOMAINS = 'databricks.com microsoft.com teradata.com github.c
 # or for all sites
 # $env:CODEAGENT_WEB_DOMAINS = '*'
 $env:CODEAGENT_MODEL = 'gpt-6.2-astra'
-codeagent.cmd
+$env:CODEAGENT_REASONING_EFFORT = 'high'
+codeagent-openai.cmd
 ```
 
 ### Environment variables
@@ -41,6 +100,7 @@ codeagent.cmd
 - `CODEAGENT_TURN_USD` (default `0.50`): estimated spend limit for one prompt.
 - `CODEAGENT_MAX_CALLS` (default `10`): most model calls one prompt can make. When a prompt reaches it, tool results so far are kept and you can send "continue". It does not apply in yolo mode.
 - `CODEAGENT_MODEL` (default `gpt-6.2-astra`): must be one of the models priced in `pricing.mjs` (`gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.5`, `gpt-5.4`). Update that file when prices change or to add a model.
+- `CODEAGENT_REASONING_EFFORT` (default: the model's own): the thinking mode, that is how much the model reasons before it answers and between tool calls: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`, from least to most. More effort takes longer and costs more, because reasoning is billed as output tokens. Not every model accepts every value (`gpt-6.2-astra` does not accept `none`); the API rejects a value the model does not accept with an error on the first prompt. The startup lines and `/info` show the setting.
 - `CODEAGENT_WEB_DOMAINS` (default: web off): domains the model may search and open pages on, separated by commas or spaces, without a scheme, for example `docs.databricks.com, learn.microsoft.com, github.com/databricks`. Subdomains are included. OpenAI's web search filters by hostname only, so an entry with a path admits its whole host (`github.com/databricks` admits `github.com`); the model is told to keep to the path, which is an instruction, not a filter. At most 100 hostnames. `*` allows any domain.
 - `CODEAGENT_MEMORY_DIR` (default `~/.codeagent/memory`): where memory is kept, in one folder per project.
 - `CODEAGENT_SYSTEM_PROMPT` (default `system.md` in the installation directory): another Markdown file to use as the base of the system prompt.
@@ -48,12 +108,12 @@ codeagent.cmd
 
 ### Command line options
 
-`codeagent` takes one option, and any other argument is an error:
+`codeagent-openai` takes one option, and any other argument is an error:
 
 - `--yolo`: start with yolo mode on (see "Yolo mode"). It stays on until you turn it off with `/yolo off`, `/full on` or `/full off`, or the session ends. The billing confirmation is still asked.
 
 ```powershell
-codeagent.cmd --yolo
+codeagent-openai.cmd --yolo
 ```
 
 ### Startup
@@ -125,7 +185,7 @@ The model is told about the access mode: the system prompt describes approval, f
 
 ## Yolo mode
 
-Yolo mode is for long unattended runs. Only you can turn it on: with `/yolo on` at the prompt or at an approval question, or by starting with `codeagent --yolo`. There is no environment variable for it, and without `--yolo` it is off in every new session. `/yolo off` goes back to asking, `/full on` goes to full access and `/yolo` shows which mode is in effect. While it is on, the prompt reads `codeagent (yolo)> `. `/reset` does not change it. With yolo mode on:
+Yolo mode is for long unattended runs. Only you can turn it on: with `/yolo on` at the prompt or at an approval question, or by starting with `codeagent-openai --yolo`. There is no environment variable for it, and without `--yolo` it is off in every new session. `/yolo off` goes back to asking, `/full on` goes to full access and `/yolo` shows which mode is in effect. While it is on, the prompt reads `codeagent (yolo)> `. `/reset` does not change it. With yolo mode on:
 
 - The model runs any PowerShell command without asking, including ones that point outside the approved roots. Commands still start in the project root; the model uses `Set-Location` to run one from another directory.
 - The file tools read, create, change, rename and move files in any directory on the system, with your account's permissions. Symlinks and hard links are followed, and `.git`, `.claude` and `node_modules` are open to direct use (searches still skip them). Files that hold credentials (`.env`, `.ssh`, `.aws`, `.npmrc`, `credentials`, key and certificate files) stay blocked for the file tools, also behind a link.
@@ -156,7 +216,7 @@ If the project root has a `CODEAGENT.md`, its contents are added to the system p
 
 ## Memory
 
-The model has a memory tool, implemented locally in `memory.mjs` as a function tool with the commands `view`, `create`, `str_replace`, `insert`, `delete` and `rename`. It keeps files under `/memories`, which `codeagent` stores outside the project in `~/.codeagent/memory/<project folder name>-<id>/memories` (change the base with `CODEAGENT_MEMORY_DIR`). Paths are confined to that folder, also against symlinks, and files are written so that they are never left half written. The system prompt asks the model to check memory at the start of each task and to record the plan, progress, decisions and verified facts with their sources, so work continues after `/reset` or in a new session. `/memory` shows the folder and its files. Memory files are plain text you can read, edit or delete; the model is told never to store secrets there.
+The model has a memory tool, implemented locally in `memory.mjs` as a function tool with the commands `view`, `create`, `str_replace`, `insert`, `delete` and `rename`. It keeps files under `/memories`, which `codeagent` stores outside the project in `~/.codeagent/memory/<project folder name>-<id>/memories` (change the base with `CODEAGENT_MEMORY_DIR`). Paths are confined to that folder, also against symlinks, and files are written so that they are never left half written. The system prompt asks the model to check memory at the start of each task and to record the plan, progress, decisions and verified facts with their sources, so work continues after `/reset` or in a new session. `/memory` shows the folder and its files. Memory files are plain text you can read, edit or delete; the model is told never to store secrets there. The Anthropic version keeps memory in the same place, so for the same project both versions read and write the same notes.
 
 ## Web access
 
@@ -176,6 +236,6 @@ The version in `package.json` follows semver and is shown at startup and by `/in
 
 `npm test` runs the path policy, cost calculation, memory, input and shell tests. The cost tests cover cache reads and writes, long-context pricing, dated model snapshots, unknown models and web searches; the memory tests cover each command, missing fields, and paths and symlinks that would lead outside the memory folder. The policy tests cover MakeDir, Rename and Delete, full access, yolo mode, and the text checks for commands that point outside the roots and for commands that delete. The shell tests run real PowerShell commands (quoting, the delete commands shown in yolo mode, text that is not ASCII, errors, timeouts, stopping a command with the processes it started) and are skipped when PowerShell is not installed; they pass with PowerShell 7.7 and with Windows PowerShell 5.1 on Windows 11, and have not been run under WSL or Linux. The input tests type and paste into a simulated terminal, including Markdown with fences, inline code, blockquotes and trailing backslashes, with CR, CRLF and LF line breaks.
 
-codeagent was first written for the Anthropic API, and 0.9.0 moved it to the OpenAI Responses API. Approval, full access and yolo mode were checked on the Anthropic version against a local fake API, through a simulated terminal and with piped input: approving, declining with and without a reason, `/full on` and `/full off`, commands that point outside the roots, timeouts, Ctrl+C during a command, at an approval question and during a model call, work outside the project, more calls than `CODEAGENT_MAX_CALLS`, each answer to the delete question, switching between modes, `--yolo` and `/help` (0.6.0 to 0.8.0). That code did not change in 0.9.0. For 0.9.0, `cli.mjs` was run with piped input against a local fake Responses API that streams scripted events, and the requests it sent were checked: tool calls with the encrypted reasoning sent back in order, a field sent as null, the memory tool, web search steps, compaction and that what came before it is no longer sent, a refusal, a response cut off at the output limit, a failed response, a rejected request, an error in the stream, an unknown tool and invalid arguments, the service tier note, `OPENAI_*` variables having no effect, yolo mode with a recommended delete and a refused delete command, and the `[codeagent]` notes that follow. The simulated terminal checks were not run again for 0.9.0. None of this has been run against the live OpenAI API, so whether the API accepts every request field as sent (compaction, the web search filter, `service_tier`), how compaction is billed, and how well the model follows the yolo mode instructions are untested.
+codeagent was first written for the Anthropic API, and 0.9.0 moved it to the OpenAI Responses API. Approval, full access and yolo mode were checked on the Anthropic version against a local fake API, through a simulated terminal and with piped input: approving, declining with and without a reason, `/full on` and `/full off`, commands that point outside the roots, timeouts, Ctrl+C during a command, at an approval question and during a model call, work outside the project, more calls than `CODEAGENT_MAX_CALLS`, each answer to the delete question, switching between modes, `--yolo` and `/help` (0.6.0 to 0.8.0). That code did not change in 0.9.0. For 0.9.0, `cli.mjs` was run with piped input against a local fake Responses API that streams scripted events, and the requests it sent were checked: tool calls with the encrypted reasoning sent back in order, a field sent as null, the memory tool, web search steps, compaction and that what came before it is no longer sent, a refusal, a response cut off at the output limit, a failed response, a rejected request, an error in the stream, an unknown tool and invalid arguments, the service tier note, `OPENAI_*` variables having no effect, the reasoning effort setting and the 128,000-token output limit (0.10.0), yolo mode with a recommended delete and a refused delete command, and the `[codeagent]` notes that follow. The simulated terminal checks were not run again for 0.9.0 or 0.10.0. None of this has been run against the live OpenAI API, so whether the API accepts every request field as sent (compaction, the web search filter, `service_tier`), how compaction is billed, and how well the model follows the yolo mode instructions are untested.
 
 SDK: https://www.npmjs.com/package/openai

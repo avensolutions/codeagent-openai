@@ -17,7 +17,7 @@ import {MemoryStore,MEMORY_DESCRIPTION,MEMORY_SHAPE} from './memory.mjs';
 import {PRICES,LONG_CONTEXT,costOf,priceOf,maxOutputPrice,modelOf} from './pricing.mjs';
 
 const API_URL='https://api.openai.com/v1';
-const MAX_OUTPUT=32000;        // output tokens per call (reasoning included), before the budget limit is applied
+const MAX_OUTPUT=128000;       // output tokens per call (reasoning included), the models' maximum, before the budget limit is applied
 const MIN_OUTPUT=1024;         // smallest output limit worth making a call with
 const COMPACT_AT=150000;       // input tokens past which the API summarizes the earlier conversation
 const MAX_WEB_HOSTS=100;       // most domains the web search filter accepts
@@ -31,7 +31,7 @@ const money=n=>`$${n.toFixed(4)}`;
 const installDir=dirname(fileURLToPath(import.meta.url));
 let options; // a misspelled option is an error, so that it cannot go unnoticed
 try{options=parseArgs({options:{yolo:{type:'boolean',default:false}}}).values;}
-catch(e){fail(`${e.message.split('. ')[0]}. Usage: codeagent [--yolo]`);}
+catch(e){fail(`${e.message.split('. ')[0]}. Usage: codeagent-openai [--yolo]`);}
 const {version}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
 
 const key=process.env.OPENAI_API_KEY;
@@ -46,6 +46,12 @@ const count=(name,fallback)=>{const raw=process.env[name]||String(fallback);cons
 const maxCalls=count('CODEAGENT_MAX_CALLS',10); // model calls per prompt
 const model=process.env.CODEAGENT_MODEL||'gpt-6.2-astra';
 if(!PRICES[model]) fail(`${envVar('CODEAGENT_MODEL')} is "${model}", which has no price data for cost tracking. Use one of: ${Object.keys(PRICES).join(', ')}.`);
+// How hard the model reasons; unset leaves the model's default. Not every model accepts every value: the API rejects
+// one it does not, on the first prompt.
+const EFFORTS=['none','minimal','low','medium','high','xhigh','max'];
+const effort=(process.env.CODEAGENT_REASONING_EFFORT||'').trim().toLowerCase()||null;
+if(effort&&!EFFORTS.includes(effort)) fail(`${envVar('CODEAGENT_REASONING_EFFORT')} must be one of ${EFFORTS.join(', ')}, got "${effort}".`);
+const modelSummary=`${model}, reasoning effort ${effort??'default'}`;
 // Output is the cost that can be bounded before a call, so each call's max_output_tokens is set from the budget left,
 // at the long-context output price, the highest the call can bill at.
 const outPrice=maxOutputPrice(model);
@@ -151,6 +157,7 @@ const request={
  // model's reasoning comes back encrypted so that it can be sent back with it. Caching is automatic.
  store:false,
  include:['reasoning.encrypted_content'],
+ ...(effort?{reasoning:{effort}}:{}),
  service_tier:'default', // Standard prices, whatever tier the project is set to
  // Server-side compaction: past COMPACT_AT input tokens the earlier conversation is summarized.
  context_management:[{type:'compaction',compact_threshold:COMPACT_AT}],
@@ -315,7 +322,7 @@ function info(){
  return [`codeagent ${version}`,
   `Source:       ${installDir} (${source})`,
   `Runtime:      Node ${process.version}, openai ${SDK_VERSION}`,
-  `Model:        ${model}, $${inPrice} / $${outPrice} per million input / output tokens ($${longIn} / $${longOut} above ${LONG_CONTEXT/1000}K input tokens)`,
+  `Model:        ${modelSummary}, $${inPrice} / $${outPrice} per million input / output tokens ($${longIn} / $${longOut} above ${LONG_CONTEXT/1000}K input tokens)`,
   `Limits:       $${budget} per session; $${turnBudget} and ${callLimit()} model calls per prompt`,
   `Web:          ${webSummary}`,
   `Shell:        ${shellSummary}`,
@@ -392,7 +399,7 @@ async function runPrompt(input){
   if(res.service_tier&&res.service_tier!=='default') console.log(out('yellow',`(served on the ${res.service_tier} tier; the cost estimate uses Standard prices)`));
   const reason=res.incomplete_details?.reason;
   if(refused(res)||reason==='content_filter'){status=`declined${reason==='content_filter'?' (content filter)':''}; this prompt and any partial response were removed from the conversation`;rollback=true;break;}
-  if(reason==='max_output_tokens'){status=`response cut off at ${maxTokens} output tokens, the most the remaining prompt budget allows; the partial response was not kept in the conversation`;break;}
+  if(reason==='max_output_tokens'){status=`response cut off at ${maxTokens} output tokens (reasoning included), ${maxTokens<MAX_OUTPUT?'the most the remaining prompt budget allows':'the most one call may write'}; the partial response was not kept in the conversation`;break;}
   if(res.status!=='completed'){status=`stopped (${reason??res.status}); the partial response was not kept in the conversation`;break;}
   messages.push(...replayable(res.output));
   // What came before the latest compaction item is summarized in it, so it is not sent again.
@@ -411,7 +418,7 @@ async function runPrompt(input){
 }
 
 if(options.yolo) p.mode='yolo'; // after START_NOTE, so the first prompt tells the model
-console.log(`codeagent ${version} | ${model}\nProject: ${p.root}\nAPI key configured: ${maskedKey} (not yet verified by server)\nLimits: $${budget} per session; $${turnBudget} and ${callLimit()} model calls per prompt (cost figures are estimates)\nWeb: ${webSummary}\nShell: ${shellSummary}\nAccess: ${accessSummary()}\nMemory: ${memoryDir}\nInstructions: ${instructionsSummary}\nCommands: ${COMMANDS.map(([name])=>name).join(', ')}\nInput: ${INPUT_HELP}`);
+console.log(`codeagent ${version} | ${modelSummary}\nProject: ${p.root}\nAPI key configured: ${maskedKey} (not yet verified by server)\nLimits: $${budget} per session; $${turnBudget} and ${callLimit()} model calls per prompt (cost figures are estimates)\nWeb: ${webSummary}\nShell: ${shellSummary}\nAccess: ${accessSummary()}\nMemory: ${memoryDir}\nInstructions: ${instructionsSummary}\nCommands: ${COMMANDS.map(([name])=>name).join(', ')}\nInput: ${INPUT_HELP}`);
 console.log('Disable auto recharge, check the credit balance and set a hard spend limit in the OpenAI billing settings BEFORE proceeding. Cost figures are local estimates, not billing caps.');
 if(options.yolo) setMode('yolo'); // prints what it allows
 // Prompts are yellow and what the user types or pastes is blue, so input stands apart from the model's replies.
