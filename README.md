@@ -20,7 +20,13 @@ These steps install codeagent-openai, set your API key and start a long unattend
 
    `npm link` makes `codeagent-openai` available in every folder. Keep this folder, because the command runs from it.
 
-3. Create an API key in the project you set up for codeagent (https://platform.openai.com/api-keys) and copy it. Then run this and paste the key at the prompt. The key is not shown, and this works in PowerShell 7 and Windows PowerShell 5.1:
+3. Create an API key in the project you set up for codeagent (https://platform.openai.com/api-keys) and copy it. Then run this in PowerShell 7 and paste the key at the prompt, where it shows as asterisks:
+
+   ```powershell
+   $env:OPENAI_API_KEY = Read-Host 'OpenAI API key' -MaskInput
+   ```
+
+   Windows PowerShell 5.1, the version built into Windows, has no `-MaskInput`. There, use this instead:
 
    ```powershell
    $key = Read-Host 'OpenAI API key' -AsSecureString
@@ -28,7 +34,7 @@ These steps install codeagent-openai, set your API key and start a long unattend
    Remove-Variable key
    ```
 
-   This sets the key for the current terminal only. To keep it for your Windows account so that new terminals have it, also run the line below. The key is then stored unencrypted in your user environment, every program you start can read it, and terminals and editors that are already open only see it after a restart.
+   Either way, this sets the key for the current terminal only. To keep it for your Windows account so that new terminals have it, also run the line below. The key is then stored unencrypted in your user environment, every program you start can read it, and terminals and editors that are already open only see it after a restart.
 
    ```powershell
    [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', $env:OPENAI_API_KEY, 'User')
@@ -78,10 +84,8 @@ npm link
 
 ```powershell
 cd C:\LocalGitRepos\my-project
-# If not already set, read the key without showing it:
-$key = Read-Host 'OpenAI API key' -AsSecureString
-$env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', $key).Password
-Remove-Variable key
+# If not already set, read the key without showing it (PowerShell 7; for 5.1 see the Quick start):
+$env:OPENAI_API_KEY = Read-Host 'OpenAI API key' -MaskInput
 $env:CODEAGENT_BUDGET_USD = '1.00'
 $env:CODEAGENT_TURN_USD = '0.25'
 $env:CODEAGENT_MAX_CALLS = '80'
