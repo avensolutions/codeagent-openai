@@ -59,7 +59,7 @@ These steps install codeagent-openai, set your API key and start a long unattend
 5. Answer `yes` to the billing confirmation, then give the task and say where the result should go. For example:
 
    ```text
-   codeagent (yolo)> Research <topic>: <what you need to know>. Check each claim against at least two sources. Write the findings to report.md with the source URL for every claim, and end with the open questions.
+   codeagent-openai (yolo)> Research <topic>: <what you need to know>. Check each claim against at least two sources. Write the findings to report.md with the source URL for every claim, and end with the open questions.
    ```
 
 6. Let it run. In yolo mode the model works without asking you anything, keeps its plan and notes in memory, and ends with one message that says what it did, what it assumed and what is left. Ctrl+C stops the prompt after the current step; send `continue` to carry on. Deletes the model recommends are put to you at the end of the run. Yolo mode can change files anywhere on your system, so commit or back up what you cannot lose before a run. Afterwards, `/cost` shows the estimated spend, and the usage page (https://platform.openai.com/usage) shows the actual cost.
@@ -144,23 +144,23 @@ Commands are typed at the prompt, each on a line of its own. `/help` lists them 
 An example session:
 
 ```text
-codeagent> /add C:\LocalGitRepos\reference-project
-codeagent> Compare the current implementation with the reference project. Update only the current repo's README.
-codeagent> /cost
-codeagent> /roots
-codeagent> /full on
-codeagent (full access)> Run the tests and fix what fails.
-codeagent (full access)> /full off
-codeagent> /yolo on
-codeagent (yolo)> Upgrade the dependencies of every project under C:\LocalGitRepos\mine and get their tests to pass.
-codeagent (yolo)> /yolo off
-codeagent> /memory
-codeagent> /info
-codeagent> /reset
-codeagent> /exit
+codeagent-openai> /add C:\LocalGitRepos\reference-project
+codeagent-openai> Compare the current implementation with the reference project. Update only the current repo's README.
+codeagent-openai> /cost
+codeagent-openai> /roots
+codeagent-openai> /full on
+codeagent-openai (full access)> Run the tests and fix what fails.
+codeagent-openai (full access)> /full off
+codeagent-openai> /yolo on
+codeagent-openai (yolo)> Upgrade the dependencies of every project under C:\LocalGitRepos\mine and get their tests to pass.
+codeagent-openai (yolo)> /yolo off
+codeagent-openai> /memory
+codeagent-openai> /info
+codeagent-openai> /reset
+codeagent-openai> /exit
 ```
 
-Prompts (`codeagent> `, `... ` and the startup billing confirmation) are yellow and what you type or paste is blue, so your input stands apart from the model's replies; colors are left out when the output is not a terminal or `NO_COLOR` is set. Input can span several lines, so pasted Markdown arrives as it was copied. Line breaks inside pasted text are kept: the pasted lines are shown with a `... ` prompt and nothing is sent until you press Enter, so you can also type more before sending. No character has a special meaning in the input: backticks, code fences (```` ``` ```` and `~~~`), blockquotes (`>`), indentation, tabs and trailing spaces are sent as they are, and blank lines are dropped only before and after the input. To type a line break, end the line with `\` and press Enter; the backslash is removed. This applies only to a backslash typed as the last key before Enter: a pasted line that ends in `\`, such as a shell continuation or a Windows path, is kept as it is. Commands are recognized only as a single line, so input of several lines that starts with `/` goes to the model. Ctrl+C clears the input entered so far. Paste detection relies on the terminal sending a paste as one block of input and each key press separately, which Node's readline also relies on; Shift+Enter is not used, because most terminals send the same character for Shift+Enter as for Enter. Input can also be piped in, for example from a file: each line is one input, read in order as each prompt finishes, and the session ends when the input runs out. The first line answers the billing confirmation, so it must be `yes`. A prompt that spans several lines cannot be piped, because each line is sent on its own.
+Prompts (`codeagent-openai> `, `... ` and the startup billing confirmation) are yellow and what you type or paste is blue, so your input stands apart from the model's replies; colors are left out when the output is not a terminal or `NO_COLOR` is set. Input can span several lines, so pasted Markdown arrives as it was copied. Line breaks inside pasted text are kept: the pasted lines are shown with a `... ` prompt and nothing is sent until you press Enter, so you can also type more before sending. No character has a special meaning in the input: backticks, code fences (```` ``` ```` and `~~~`), blockquotes (`>`), indentation, tabs and trailing spaces are sent as they are, and blank lines are dropped only before and after the input. To type a line break, end the line with `\` and press Enter; the backslash is removed. This applies only to a backslash typed as the last key before Enter: a pasted line that ends in `\`, such as a shell continuation or a Windows path, is kept as it is. Commands are recognized only as a single line, so input of several lines that starts with `/` goes to the model. Ctrl+C clears the input entered so far. Paste detection relies on the terminal sending a paste as one block of input and each key press separately, which Node's readline also relies on; Shift+Enter is not used, because most terminals send the same character for Shift+Enter as for Enter. Input can also be piped in, for example from a file: each line is one input, read in order as each prompt finishes, and the session ends when the input runs out. The first line answers the billing confirmation, so it must be `yes`. A prompt that spans several lines cannot be piped, because each line is sent on its own.
 
 Reference directories must be explicitly added by the operator (not silently granted based on model output). Absolute or project-relative paths work. The conversation is kept in memory across prompts and is not written to disk; /reset starts a new conversation but does not reset accumulated spend. Ctrl+C with no input entered ends the session (after the current prompt, if one is running; in yolo mode it stops the prompt instead), as does closing the terminal; verify the process has stopped before restarting. The model has eight file tools, implemented locally in `cli.mjs`: Read, Glob, Grep (literal, case-insensitive search), Edit (unique exact replacement), Write (new files only, existing parent), MakeDir (existing parent), Rename (also moves; the destination must not exist) and Delete (a file or an empty directory). When PowerShell is installed it also has a PowerShell tool for running commands. It also has the memory tool, implemented locally in `memory.mjs`, and, when enabled, OpenAI's web search (see below). MakeDir, Rename, Delete and every PowerShell command need your approval, unless full access or yolo mode is on (see the next sections). Changes are restricted to the current project and reference directories are read-only, unless one of these is on. Common credential paths are blocked in every mode. Symlinks and write access to hard-linked files are blocked except in yolo mode. Scan results and individual file sizes are capped, and a Glob or Grep that spends more than 30 seconds listing files stops with an error. No subagents, MCP or plugins. The file tools are a guardrail, not an OS sandbox; concurrent filesystem changes and unusual Windows filesystem aliases are not comprehensively defended against, and a command you approve runs with your account's permissions. Review diffs with git. Do not approve sensitive reference directories; approved file content and command output may be sent to OpenAI.
 
@@ -176,7 +176,7 @@ Each command runs in a new PowerShell process that starts in the project root, w
 
 By default you approve each command before it runs. The whole command is shown, and control or invisible characters in it are shown by their code point, such as `<U+001B>`, so what you read is what runs. Answer `y` or `yes` to run it. Answer `/full on` or `/yolo on` to run it and turn on full access or yolo mode. Any other answer declines it, and text other than `n` or `no` is passed to the model as your reason, for example `use npm test instead`. MakeDir, Rename and Delete are approved the same way, with the full path shown; what the path policy refuses anyway is not asked about. With piped input there is no one to ask, so nothing that needs approval runs unless full access or yolo mode is on. The model's own text and the tool lines are also printed with control characters shown by their code point, so that output cannot hide or imitate an approval question.
 
-`/full on` turns on full access, `/full off` turns it off and `/full` shows which is in effect. While it is on, the prompt reads `codeagent (full access)> `. It lasts until you turn it off or the session ends; `/reset` does not change it. With full access on:
+`/full on` turns on full access, `/full off` turns it off and `/full` shows which is in effect. While it is on, the prompt reads `codeagent-openai (full access)> `. It lasts until you turn it off or the session ends; `/reset` does not change it. With full access on:
 
 - MakeDir, Rename, Delete and PowerShell commands run without asking.
 - Every approved root is writable. Directories added with `/add` are no longer read-only: Edit, Write, MakeDir, Rename and Delete work in them as they do in the project. `/full on` lists the directories this covers.
@@ -189,7 +189,7 @@ The model is told about the access mode: the system prompt describes approval, f
 
 ## Yolo mode
 
-Yolo mode is for long unattended runs. Only you can turn it on: with `/yolo on` at the prompt or at an approval question, or by starting with `codeagent-openai --yolo`. There is no environment variable for it, and without `--yolo` it is off in every new session. `/yolo off` goes back to asking, `/full on` goes to full access and `/yolo` shows which mode is in effect. While it is on, the prompt reads `codeagent (yolo)> `. `/reset` does not change it. With yolo mode on:
+Yolo mode is for long unattended runs. Only you can turn it on: with `/yolo on` at the prompt or at an approval question, or by starting with `codeagent-openai --yolo`. There is no environment variable for it, and without `--yolo` it is off in every new session. `/yolo off` goes back to asking, `/full on` goes to full access and `/yolo` shows which mode is in effect. While it is on, the prompt reads `codeagent-openai (yolo)> `. `/reset` does not change it. With yolo mode on:
 
 - The model runs any PowerShell command without asking, including ones that point outside the approved roots. Commands still start in the project root; the model uses `Set-Location` to run one from another directory.
 - The file tools read, create, change, rename and move files in any directory on the system, with your account's permissions. Symlinks and hard links are followed, and `.git`, `.claude` and `node_modules` are open to direct use (searches still skip them). Files that hold credentials (`.env`, `.ssh`, `.aws`, `.npmrc`, `credentials`, key and certificate files) stay blocked for the file tools, also behind a link.

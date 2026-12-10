@@ -432,7 +432,7 @@ if(options.yolo) setMode('yolo'); // prints what it allows
 // Prompts are yellow and what the user types or pastes is blue, so input stands apart from the model's replies.
 const reader=promptReader({promptStyle:'yellow',inputStyle:'blue'});
 if((await reader.read('Confirm billing checks completed (yes/no): '))?.trim()!=='yes'){reader.close();process.exit(0);}
-const PROMPTS={ask:'codeagent> ',full:'codeagent (full access)> ',yolo:'codeagent (yolo)> '};
+const PROMPTS={ask:'codeagent-openai> ',full:'codeagent-openai (full access)> ',yolo:'codeagent-openai (yolo)> '};
 try{
  let typed; // a prompt typed in place of an answer to the delete question
  while(budget-spent>=minCallCost){
